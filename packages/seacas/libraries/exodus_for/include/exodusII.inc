@@ -66,8 +66,10 @@
         integer, parameter :: EX_OPT_COMPRESSION_TYPE = 2 !Currently not used. GZip by default
         integer, parameter :: EX_OPT_COMPRESSION_LEVEL = 3 ! 0 (disabled/fastest) ... 9 (best/slowest)
         integer, parameter :: EX_OPT_COMPRESSION_SHUFFLE = 4 ! 0 (disabled); 1 (enabled)
-        integer, parameter :: EX_OPT_INTEGER_SIZE_API = 5 ! See *_INT64_* values above
-        integer, parameter :: EX_OPT_INTEGER_SIZE_DB  = 6 ! (query only)
+        integer, parameter :: EX_OPT_QUANTIZE_NSD = 5 ! if > 0, significant digits kept by lossy quantize
+        integer, parameter :: EX_OPT_INTEGER_SIZE_API = 6 ! See *_INT64_* values above
+        integer, parameter :: EX_OPT_INTEGER_SIZE_DB  = 7 ! (query only)
+        integer, parameter :: EX_OPT_NONBLOCKING = 8 ! 0 (blocking, default); 1 (non-blocking PnetCDF writes)
 !
 !  --INQUIRE FLAGS
         integer, parameter :: EX_INQ_FILE_TYPE                  = 1 ! EXODUS file type (deprecated) */
