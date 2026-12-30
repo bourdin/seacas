@@ -490,6 +490,10 @@ int ex_open_par_int(const char *path, int mode, int *comp_ws, int *io_ws, float 
   }
 
   free(canon_path);
+
+  if (exi_set_comm(exoid, comm) != EX_NOERR) {
+    EX_FUNC_LEAVE(EX_FATAL);
+  }
   EX_FUNC_LEAVE(exoid);
 }
 #else

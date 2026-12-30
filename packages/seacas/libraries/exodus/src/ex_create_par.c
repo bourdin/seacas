@@ -257,6 +257,10 @@ int ex_create_par_int(const char *path, int cmode, int *comp_ws, int *io_ws, MPI
     EX_FUNC_LEAVE(status);
   }
   free(canon_path);
+
+  if ((status = exi_set_comm(exoid, comm)) != EX_NOERR) {
+    EX_FUNC_LEAVE(status);
+  }
   EX_FUNC_LEAVE(exoid);
 }
 #else

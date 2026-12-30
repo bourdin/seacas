@@ -726,7 +726,12 @@ struct exi_file_item
   unsigned int          has_faces : 1;      /**< for input only at this time */
   unsigned int          has_elems : 1;      /**< for input only at this time */
   unsigned int          in_define_mode : 1; /**< Is the file in nc define mode... */
+  unsigned int          fill_pending : 1;   /**< A fill was requested since entering define mode */
   struct exi_file_item *next;
+#if defined(PARALLEL_AWARE_EXODUS)
+  MPI_Comm comm; /**< Duplicate of the communicator of a PnetCDF file open for writing;
+                    MPI_COMM_NULL otherwise */
+#endif
 };
 
 struct exi_elem_blk_parm
@@ -790,6 +795,9 @@ EXODUS_EXPORT int exi_conv_init(int exoid, int *comp_wordsize, int *io_wordsize,
                                 bool is_write);
 
 EXODUS_EXPORT void exi_conv_exit(int exoid);
+#if defined(PARALLEL_AWARE_EXODUS)
+EXODUS_EXPORT int exi_set_comm(int exoid, MPI_Comm comm);
+#endif
 
 EXODUS_EXPORT nc_type nc_flt_code(int exoid);
 EXODUS_EXPORT int     exi_comp_ws(int exoid);
@@ -872,6 +880,7 @@ EXODUS_EXPORT int  exi_put_names(int exoid, int varid, size_t num_entity, char *
                                  ex_entity_type obj_type, const char *subtype, const char *routine);
 EXODUS_EXPORT void exi_trim(char *name);
 EXODUS_EXPORT void exi_update_max_name_length(int exoid, int length);
+EXODUS_EXPORT void exi_define_fill(int exoid, int varid);
 EXODUS_EXPORT int  exi_redef(int exoid, const char *call_func);
 EXODUS_EXPORT int  exi_persist_redef(int exoid, const char *call_func);
 EXODUS_EXPORT int  exi_leavedef(int         exoid,    /* NemesisI file ID         */

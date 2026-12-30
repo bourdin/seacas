@@ -247,8 +247,7 @@ int ex_put_concat_all_blocks(int exoid, const ex_block_params *param)
       ex_err_fn(exoid, __func__, errmsg, status);                                                  \
       goto error_ret; /* exit define mode and return */                                            \
     }                                                                                              \
-    int fill = NC_FILL_CHAR;                                                                       \
-    nc_def_var_fill(exoid, temp, 0, &fill);                                                        \
+    exi_define_fill(exoid, temp);                                                                  \
   }
 #else
 #define EX_PREPARE_ATTRIB_ARRAY(TNAME, CURBLK, DNAME, DVAL, ID, VANAME, VADIM0, VADIM1, VANNAME)   \

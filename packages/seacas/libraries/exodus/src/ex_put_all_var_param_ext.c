@@ -383,10 +383,7 @@ static int define_variable_name_variable(int exoid, const char *VARIABLE, int di
     }
   }
   exi_set_compact_storage(exoid, variable);
-#if defined(EX_CAN_USE_NC_DEF_VAR_FILL)
-  int fill = NC_FILL_CHAR;
-  nc_def_var_fill(exoid, variable, 0, &fill);
-#endif
+  exi_define_fill(exoid, variable);
   return status;
 }
 

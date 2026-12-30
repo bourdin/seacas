@@ -1864,6 +1864,77 @@ void exi_compress_variable(int exoid, int varid, int type)
 /*!
   \internal
   \undoc
+
+  Request that the character variable `varid` be filled with NC_FILL_CHAR when leaving define
+  mode. All variables must request their fill through this function, so that
+  exi_sync_after_fill() knows about it.
+*/
+void exi_define_fill(int exoid, int varid)
+{
+#if defined(EX_CAN_USE_NC_DEF_VAR_FILL)
+  int fill = NC_FILL_CHAR;
+  nc_def_var_fill(exoid, varid, 0, &fill);
+
+  struct exi_file_item *file = exi_find_file_item(exoid);
+  if (file) {
+    file->fill_pending = 1;
+  }
+#else
+  EX_UNUSED(exoid);
+  EX_UNUSED(varid);
+#endif
+}
+
+/*
+ * Make what every rank has written so far visible to all ranks.
+ *
+ * MPI-IO leaves the order of conflicting accesses from different ranks undefined unless they
+ * are separated by a sync and a barrier; neither is enough alone. On file systems where each
+ * node caches its writes (e.g. BeeGFS), one node otherwise reads or overwrites stale data.
+ * PnetCDF leaves this to its caller. Two places need it, both around define mode:
+ *  - before nc_redef(): if the header grows, nc_enddef() moves the data that follows it, so
+ *    each rank reads back data written by others;
+ *  - after nc_enddef(), if a fill was requested (see exi_define_fill()): the fill values are
+ *    shared between all ranks, and the data written next (e.g. names) come from another rank
+ *    than the fill values they replace.
+ *
+ * Does nothing unless the file is a PnetCDF file open for writing. Files based on HDF5 do not
+ * need it: nc_enddef() flushes them, and does not move their data. Collective.
+ */
+static int exi_sync_ranks(int exoid, const struct exi_file_item *file, const char *call_func)
+{
+#if defined(PARALLEL_AWARE_EXODUS)
+  if (file->comm != MPI_COMM_NULL) {
+    int status = nc_sync(exoid);
+    MPI_Barrier(file->comm);
+    if (status != EX_NOERR) {
+      char errmsg[MAX_ERR_LENGTH];
+      snprintf(errmsg, MAX_ERR_LENGTH, "ERROR: failed to synchronize file id %d", exoid);
+      ex_err_fn(exoid, call_func, errmsg, status);
+      return EX_FATAL;
+    }
+  }
+#else
+  EX_UNUSED(exoid);
+  EX_UNUSED(file);
+  EX_UNUSED(call_func);
+#endif
+  return EX_NOERR;
+}
+
+/* To be called right after nc_enddef(). */
+static int exi_sync_after_fill(int exoid, struct exi_file_item *file, const char *call_func)
+{
+  if (!file->fill_pending) {
+    return EX_NOERR;
+  }
+  file->fill_pending = 0;
+  return exi_sync_ranks(exoid, file, call_func);
+}
+
+/*!
+  \internal
+  \undoc
 */
 int exi_leavedef(int exoid, const char *call_func)
 {
@@ -1888,33 +1959,9 @@ int exi_leavedef(int exoid, const char *call_func)
       return EX_FATAL;
     }
     file->in_define_mode = 0;
+    return exi_sync_after_fill(exoid, file, call_func);
   }
   return EX_NOERR;
-}
-
-/*!
-  \internal
-  \undoc
-  Flush the file before entering define mode on a parallel file.
-
-  Adding or resizing metadata grows the file header, and leaving define mode
-  makes the underlying parallel netCDF layer relocate the whole data section to
-  a higher offset. That relocation reads data back and rewrites it elsewhere, so
-  it must see everything written so far -- including writes issued by other MPI
-  ranks. MPI-IO does not guarantee that: a process sees another process's writes
-  only after a sync, and a bare MPI_Barrier is not sufficient. Filesystems whose
-  clients are cache-coherent (Lustre, via its lock manager) hide this; those
-  without (BeeGFS, and anything falling back to the generic ROMIO UFS driver) do
-  not, and metadata written before the growth comes back corrupted.
-
-  nc_sync() is collective and every rank reaches exi_redef() together, so this is
-  safe to call here. It is a no-op for serial files.
-*/
-static void exi_sync_before_redef(int exoid, const struct exi_file_item *file)
-{
-  if (file->is_parallel) {
-    nc_sync(exoid);
-  }
 }
 
 int exi_redef(int exoid, const char *call_func)
@@ -1932,7 +1979,9 @@ int exi_redef(int exoid, const char *call_func)
   }
 
   if (!file->in_define_mode) {
-    exi_sync_before_redef(exoid, file);
+    if (exi_sync_ranks(exoid, file, call_func) != EX_NOERR) {
+      return EX_FATAL;
+    }
     if ((status = nc_redef(exoid)) != EX_NOERR) {
       char errmsg[MAX_ERR_LENGTH];
       snprintf(errmsg, MAX_ERR_LENGTH,
@@ -1961,7 +2010,9 @@ int exi_persist_redef(int exoid, const char *call_func)
   }
 
   if ((++file->persist_define_mode == 1) && !file->in_define_mode) {
-    exi_sync_before_redef(exoid, file);
+    if (exi_sync_ranks(exoid, file, call_func) != EX_NOERR) {
+      return EX_FATAL;
+    }
     if ((status = nc_redef(exoid)) != EX_NOERR) {
       char errmsg[MAX_ERR_LENGTH];
       snprintf(
@@ -2000,6 +2051,7 @@ int exi_persist_leavedef(int exoid, const char *call_func)
     }
     file->in_define_mode      = 0;
     file->persist_define_mode = 0;
+    return exi_sync_after_fill(exoid, file, call_func);
   }
   return EX_NOERR;
 }

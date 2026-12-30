@@ -251,8 +251,12 @@ int exi_conv_init(int exoid, int *comp_wordsize, int *io_wordsize, int file_word
   new_file->has_faces             = 1;
   new_file->has_elems             = 1;
   new_file->in_define_mode        = 0;
+  new_file->fill_pending          = 0;
   new_file->persist_define_mode   = 0;
   new_file->is_write              = is_write;
+#if defined(PARALLEL_AWARE_EXODUS)
+  new_file->comm = MPI_COMM_NULL;
+#endif
 
   new_file->next = file_list;
   file_list      = new_file;
@@ -311,9 +315,43 @@ void exi_conv_exit(int exoid)
     file_list = file->next;
   }
 
+#if defined(PARALLEL_AWARE_EXODUS)
+  if (file->comm != MPI_COMM_NULL) {
+    MPI_Comm_free(&file->comm);
+  }
+#endif
   free(file);
   EX_FUNC_VOID();
 }
+
+#if defined(PARALLEL_AWARE_EXODUS)
+/*! exi_set_comm() keeps a duplicate of the communicator of a PnetCDF file that is open for
+ * writing. It is used to synchronize the ranks around define mode, and freed by
+ * exi_conv_exit(). Does nothing for other files. Collective over `comm`.
+ */
+int exi_set_comm(int exoid, MPI_Comm comm)
+{
+  struct exi_file_item *file = exi_find_file_item(exoid);
+  if (!file) {
+    char errmsg[MAX_ERR_LENGTH];
+    snprintf(errmsg, MAX_ERR_LENGTH, "ERROR: unknown file id %d", exoid);
+    ex_err_fn(exoid, __func__, errmsg, EX_BADFILEID);
+    return EX_FATAL;
+  }
+
+  if (file->is_pnetcdf && file->is_write && file->comm == MPI_COMM_NULL) {
+    if (MPI_Comm_dup(comm, &file->comm) != MPI_SUCCESS) {
+      char errmsg[MAX_ERR_LENGTH];
+      snprintf(errmsg, MAX_ERR_LENGTH, "ERROR: failed to duplicate communicator for file id %d",
+               exoid);
+      ex_err_fn(exoid, __func__, errmsg, EX_INTERNAL);
+      file->comm = MPI_COMM_NULL;
+      return EX_FATAL;
+    }
+  }
+  return EX_NOERR;
+}
+#endif
 
 /*............................................................................*/
 /*............................................................................*/
